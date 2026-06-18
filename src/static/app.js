@@ -3,6 +3,140 @@ document.addEventListener("DOMContentLoaded", () => {
   const activitySelect = document.getElementById("activity");
   const signupForm = document.getElementById("signup-form");
   const messageDiv = document.getElementById("message");
+  
+  // Login/Logout elements
+  const userIconBtn = document.getElementById("user-icon-btn");
+  const userMenu = document.getElementById("user-menu");
+  const loginBtn = document.getElementById("login-btn");
+  const logoutBtn = document.getElementById("logout-btn");
+  const userDisplay = document.getElementById("user-display");
+  const loginModal = document.getElementById("login-modal");
+  const loginForm = document.getElementById("login-form");
+  const loginMessage = document.getElementById("login-message");
+  const closeModalBtn = document.getElementById("close-modal");
+  
+  let isAuthenticated = false;
+  let currentUsername = null;
+
+  // Check if user is already logged in
+  async function checkAuthStatus() {
+    try {
+      const response = await fetch("/user");
+      const data = await response.json();
+      
+      if (data.authenticated) {
+        isAuthenticated = true;
+        currentUsername = data.username;
+        updateAuthUI();
+      }
+    } catch (error) {
+      console.error("Error checking auth status:", error);
+    }
+  }
+
+  // Update UI based on authentication status
+  function updateAuthUI() {
+    if (isAuthenticated) {
+      loginBtn.classList.add("hidden");
+      logoutBtn.classList.remove("hidden");
+      userDisplay.textContent = `Logged in as: ${currentUsername}`;
+      userDisplay.classList.remove("hidden");
+      signupForm.style.opacity = "1";
+      signupForm.style.pointerEvents = "auto";
+    } else {
+      loginBtn.classList.remove("hidden");
+      logoutBtn.classList.add("hidden");
+      userDisplay.classList.add("hidden");
+      signupForm.style.opacity = "0.5";
+      signupForm.style.pointerEvents = "none";
+    }
+  }
+
+  // Toggle user menu
+  userIconBtn.addEventListener("click", () => {
+    userMenu.classList.toggle("hidden");
+  });
+
+  // Close menu when clicking outside
+  document.addEventListener("click", (event) => {
+    if (!userIconBtn.contains(event.target) && !userMenu.contains(event.target)) {
+      userMenu.classList.add("hidden");
+    }
+  });
+
+  // Login button
+  loginBtn.addEventListener("click", () => {
+    loginModal.classList.remove("hidden");
+  });
+
+  // Close modal button
+  closeModalBtn.addEventListener("click", () => {
+    loginModal.classList.add("hidden");
+    loginMessage.classList.add("hidden");
+  });
+
+  // Close modal when clicking outside content
+  loginModal.addEventListener("click", (event) => {
+    if (event.target === loginModal) {
+      loginModal.classList.add("hidden");
+      loginMessage.classList.add("hidden");
+    }
+  });
+
+  // Login form submission
+  loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    
+    const username = document.getElementById("username").value;
+    const password = document.getElementById("password").value;
+
+    try {
+      const response = await fetch(
+        `/login?username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`,
+        { method: "POST" }
+      );
+
+      const result = await response.json();
+
+      if (response.ok) {
+        isAuthenticated = true;
+        currentUsername = username;
+        updateAuthUI();
+        loginModal.classList.add("hidden");
+        loginForm.reset();
+        userMenu.classList.add("hidden");
+        
+        loginMessage.textContent = "Login successful!";
+        loginMessage.className = "success";
+      } else {
+        loginMessage.textContent = result.detail || "Login failed";
+        loginMessage.className = "error";
+      }
+
+      loginMessage.classList.remove("hidden");
+    } catch (error) {
+      loginMessage.textContent = "Error connecting to server";
+      loginMessage.className = "error";
+      loginMessage.classList.remove("hidden");
+      console.error("Error logging in:", error);
+    }
+  });
+
+  // Logout button
+  logoutBtn.addEventListener("click", async () => {
+    try {
+      const response = await fetch("/logout", { method: "POST" });
+      
+      if (response.ok) {
+        isAuthenticated = false;
+        currentUsername = null;
+        updateAuthUI();
+        userMenu.classList.add("hidden");
+      }
+    } catch (error) {
+      console.error("Error logging out:", error);
+    }
+  });
 
   // Function to fetch activities from API
   async function fetchActivities() {
@@ -30,7 +164,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 ${details.participants
                   .map(
                     (email) =>
-                      `<li><span class="participant-email">${email}</span><button class="delete-btn" data-activity="${name}" data-email="${email}">❌</button></li>`
+                      `<li><span class="participant-email">${email}</span><button class="delete-btn" data-activity="${name}" data-email="${email}" ${!isAuthenticated ? 'disabled' : ''}>❌</button></li>`
                   )
                   .join("")}
               </ul>
@@ -70,6 +204,14 @@ document.addEventListener("DOMContentLoaded", () => {
   // Handle unregister functionality
   async function handleUnregister(event) {
     const button = event.target;
+    
+    if (!isAuthenticated) {
+      messageDiv.textContent = "Please log in to manage registrations";
+      messageDiv.className = "error";
+      messageDiv.classList.remove("hidden");
+      return;
+    }
+    
     const activity = button.getAttribute("data-activity");
     const email = button.getAttribute("data-email");
 
@@ -114,6 +256,13 @@ document.addEventListener("DOMContentLoaded", () => {
   signupForm.addEventListener("submit", async (event) => {
     event.preventDefault();
 
+    if (!isAuthenticated) {
+      messageDiv.textContent = "Please log in to register students";
+      messageDiv.className = "error";
+      messageDiv.classList.remove("hidden");
+      return;
+    }
+
     const email = document.getElementById("email").value;
     const activity = document.getElementById("activity").value;
 
@@ -156,5 +305,6 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // Initialize app
+  checkAuthStatus();
   fetchActivities();
 });
